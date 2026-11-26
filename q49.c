@@ -19,6 +19,8 @@
 */
 #include <stdio.h>
 
+enum { UPPER, LOWER, DIGIT, SPECIAL, KIND_COUNT }; /* 0, 1, 2, 3, 4 */
+
 int *count(const char *);
 
 int main(void) {
@@ -35,34 +37,33 @@ int main(void) {
         "and free "
         "I' veforgotten how it felt before the world fell at our feet ";
 
-    int *numArr = count(str);
+    int *cnt = count(str);
 
-    int upper = numArr[0];
-    int lower = numArr[1];
-    int num = numArr[2];
-    int special = numArr[3];
-
-    printf("대문자의 개수: %d\n", upper);
-    printf("소문자의 개수: %d\n", lower);
-    printf("숫자의 개수: %d\n", num);
-    printf("특수문자의 개수: %d\n", special);
+    printf("대문자의 개수: %d\n", cnt[UPPER]);
+    printf("소문자의 개수: %d\n", cnt[LOWER]);
+    printf("숫자의 개수: %d\n", cnt[DIGIT]);
+    printf("특수문자의 개수: %d\n", cnt[SPECIAL]);
 
     return 0;
 }
 
 int *count(const char *str) {
-    static int arr[4] = {0};
+    static int arr[KIND_COUNT];
+
+    for (int i = 0; i < KIND_COUNT; i++) {
+        arr[i] = 0; /* static은 처음 한 번만 초기화되므로 매번 리셋 */
+    }
 
     // 문자열의 끝에 도착할 때까지 숫자 매기기~
-    while (*str != '\0') {
+    for (; *str != '\0'; str++) {
         if ('A' <= *str && *str <= 'Z')
-            arr[0]++;
+            arr[UPPER]++;
         else if ('a' <= *str && *str <= 'z')
-            arr[1]++;
+            arr[LOWER]++;
         else if ('0' <= *str && *str <= '9')
-            arr[2]++;
+            arr[DIGIT]++;
         else
-            arr[3]++;
+            arr[SPECIAL]++;
 
         str++;
     }
