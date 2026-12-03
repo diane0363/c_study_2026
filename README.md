@@ -582,7 +582,7 @@ int main(void)
   - 사용자의 입력 검증 : if
   - 코드 검증 : assert
 
-## 33-5. goto
+## 33-5, 51. goto
   - 해당 라벨로 이동 (like switch case:)
   ```c
   goto LABEL;
@@ -982,3 +982,188 @@ int main(void)
   - "창을 띄우고, 그림을 그리고, 키 입력을 받고, 소리를 내는 일"을 OS마다 따로 짤 필요 없게 해 주는 라이브러리
   - 리눅스, macOS, Windows, iOS, Android 등 여러 플랫폼에서 오디오, 키보드, 마우스, 조이스틱, 그래픽 하드웨어에 저수준으로 접근할 수 있게 해 주는 C 라이브러리
   - Valve의 Steam과 Source 2, Unity 엔진, 수많은 게임과 에뮬레이터가 플랫폼 차이를 감추기 위해 사용
+
+## 50-1. scanf와 fgets를 함께 사용할 경우
+  ```c
+    scanf("%d", &menu);            /* "1\n" 입력 → 1만 읽고 '\n'은 버퍼에 남음 */
+    fgets(word, sizeof word, stdin);   /* 남아 있던 '\n'을 바로 읽음 → 빈 문자열! */
+  ```
+  - => 모두 fgets로 받기
+
+## 51-1. 51번 문제의 메모리
+  ```plain
+  스택 (main)                       힙 (malloc으로 받은 곳)
+  p[0] [0x5000] ──────────────→ 0x5000: [s][k][y][\0]          4바이트
+  p[1] [0x5010] ──────────────→ 0x5010: [m][o][o][n][\0]       5바이트
+  p[2] [0x5020] ──────────────→ 0x5020: [m][o][u][n][t][a][i][n][\0]  9바이트
+  ```
+
+## 51-2. malloc 과 free
+  - Java의 new(할당)와 GC(해제)
+  ```c
+  #include <stdlib.h>
+
+  void *malloc(size_t size);   /* size바이트를 힙에서 받아 그 주소를 반환. 실패하면 NULL */
+  void  free(void *ptr);       /* malloc으로 받은 메모리를 돌려줌 */
+  ```
+
+  - 받은 메모리는 초기화 X
+  - 실패하면 NULL 반환 => 반드시 검사 (VLA의 위험성 해결)  **fgets (43-1) 참고
+  - void * : 타입이 정해지지 않은 주소. C에서는 어떤 포인터 변수에든 캐스트없이 대입 가능
+  - (char *)malloc(20) 과 같은 캐스트는 C++ 방식. C에서는 어떤 포인터 변수에든 캐스트없이 대입 가능
+
+  ```c
+  cp = (char *)malloc(20);      // C++ (C에서는 불필요)
+  char *s = malloc(len + 1);    // C에서는 이렇게
+
+  ```
+
+## 51-3. 수명
+  | 위치 | 언제 생기나 | 언제 사라지나 | 예 |
+  | --- | --- | --- | --- |
+  | 스택 | 함수 시작 | 함수 종료 (자동) | 지역 변수 |
+  | 정적 영역 | 프로그램 시작 | 프로그램 종료 | static, 전역 변수 |
+  | **힙** | **malloc 호출** | **free 호출** (직접) | 이번 문제의 문자열들 |
+
+## 51-4. free의 규칙 3가지
+  - malloc, calloc, realloc 등 힙에 할당한 것들을 free로 해제
+  - 이 외의 것을 free하면 UB (free는 malloc이 준 주소만 돌려받음)
+  ```c
+  free(c);
+  s[0] = 'x'; // 해제한 메모리 사용 (user-after-free) -> UB
+  free(s);    // 같은 메모리를 두번 해제 (double free) -> UB
+
+  s = NULL;   // free 직후 NULL로 두면 실수를 막기 쉬움
+  free(NULL); // 아무 일도 일어나지 않음
+
+  ```
+
+  - free하지 않고 프로그램이 끝나면 메모리 누수
+  - ASan의 LeakSanitizer가 누수 체크 (gdb없이 실행해야 보임)
+
+  ```bash
+  ==12345==ERROR: LeakSanitizer: detected memory leaks
+  Direct leak of 4 byte(s) in 1 object(s) allocated from:
+      #0 ... in malloc
+      #1 ... in main main.c:25
+  ```
+
+## 51-5. 입력부터 저장까지
+  1. 고정 크기 버퍼 char buf[100]에 fgets로 한 줄 읽기.
+  2. '\n' 제거
+  3. len = strlen(buf)
+  4. p[i] = malloc(len + 1) - +1은 '\0'의 자리
+  5. NULL검사
+  6. buf의 내용을 p[i]로 복사 ('\0'까지)
+  7. 마지막에는 항상 free
+
+## 51-6. goto cleanup (31-5 참고)
+  - 실패 지점이 여러 곳이어도 해제 코드를 한 곳에 모아 반드시 거쳐가게 하는 관용구
+  - 정상 흐름도 해당 레이블을 지나가므로 free가 빠질 일이 없다.
+
+## 51-7. free 주석 처리 후 실행 시
+  ```c
+  cleanup:
+      // 할당되지 않은 칸은 NULL이라 안전 (free(NULL))
+      for (int i = 0; i < CNT; i++) {
+          // free(p[i]);
+      }
+      return status;
+  ```
+  ```bash
+  # ASan과 LeakSanitizer
+  ==31796==ERROR: LeakSanitizer: detected memory leaks
+
+  Direct leak of 16 byte(s) in 5 object(s) allocated from:
+      #0 0x7f5fa332b60f in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:67
+      #1 0x5fdcafb61668 in main /home/daink/c_project/study/main.c:55
+      #2 0x7f5fa2e2a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+      #3 0x7f5fa2e2a717 in __libc_start_main_impl ../csu/libc-start.c:360
+      #4 0x5fdcafb612e4 in _start (/home/daink/c_project/study/main+0x12e4) (BuildId: 6c4f91bf56ba5cde78a09e8c65e0f9fc0a000c29)
+
+  SUMMARY: AddressSanitizer: 16 byte(s) leaked in 5 allocation(s).
+  ```
+
+## 51-8. ASAN 보고서 읽는법 (malloc 할당 시 '\0'자리 할당 안 한 경우)
+  1. 무엇이: heap-buffer-overflow / WRITE(쓰기) 또는 READ(읽기) of size N
+  2. 어디서: 내 파일 이름이 처음 나오는 #줄 (라이브러리 경로는 무시)
+  3. 어디를: "X bytes after N-byte region" → 영역 크기와 넘친 위치
+  4. 누가 할당: "allocated by ... main.c:줄"
+  - size N + (N-1)-byte region → '\0' 몫(+1) 빠진 malloc
+
+  - 예시
+  ```c
+    // p[i] = malloc(len + 1); // '\0' 자리
+    p[i] = malloc(len); // '\0' 자리를 빼고 실행 시
+  ```
+  ```bash
+    1번째 문자열을 입력하시오: sky
+    =================================================================
+    # 1. 힙버퍼를 넘쳐서 4바이트를 쓰려고 했다. (sky + '\0')
+    ==80781==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x6eacc2be0013 at pc 0x728cc3d28d2d bp 0x7ffcf874a810 sp 0x7ffcf8749fb8
+    WRITE of size 4 at 0x6eacc2be0013 thread T0
+
+    # 2. 무엇이?
+    # 0은 실제 쓰기를 한 라이브러리 함수
+    # 1은 코드에서 호출한 줄 -> 체크!!
+    moon    #0 0x728cc3d28d2c in memcpy ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc:117
+        #1 0x5b61f7f1e794 in main /home/daink/c_project/study/main.c:62
+        #2 0x728cc382a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+        #3 0x728cc382a717 in __libc_start_main_impl ../csu/libc-start.c:360
+        #4 0x5b61f7f1e304 in _start (/home/daink/c_project/study/main+0x1304) (BuildId: 62e3d1284f51a1c50877fb6ff7d0f5b20ae8e14f)
+
+    # 3. 무엇을 넘쳤나 ***
+    # 3-byte region : malloc으로 받은 영역 (len : 3bytes)
+    #   => 사용 가능한 주소 : [0010, 0013)
+    # 0 bytes after : 0013영역이 끝난 바로 다음 칸 (\0이 들어가려던 자리)
+    0x6eacc2be0013 is located 0 bytes after 3-byte region [0x6eacc2be0010,0x6eacc2be0013)
+
+    # 4. 영역을 만든 줄 (56번줄의 malloc)
+    allocated by thread T0 here:
+        #0 0x728cc3d2b60f in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:67
+        #1 0x5b61f7f1e684 in main /home/daink/c_project/study/main.c:56
+        #2 0x728cc382a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+        #3 0x728cc382a717 in __libc_start_main_impl ../csu/libc-start.c:360
+        #4 0x5b61f7f1e304 in _start (/home/daink/c_project/study/main+0x1304) (BuildId: 62e3d1284f51a1c50877fb6ff7d0f5b20ae8e14f)
+
+    # 5. Shadow bytes (참고)
+    # fa : heap redzone. 할당영역 주위로 깔아둔 경계 -> 버퍼 오버플로를 잡기 위함
+    SUMMARY: AddressSanitizer: heap-buffer-overflow /home/daink/c_project/study/main.c:62 in main
+    Shadow bytes around the buggy address:
+      0x6eacc2bdfd80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+      0x6eacc2bdfe00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+      0x6eacc2bdfe80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+      0x6eacc2bdff00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+      0x6eacc2bdff80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    =>0x6eacc2be0000: fa fa[03]fa fa fa fa fa fa fa fa fa fa fa fa fa
+      0x6eacc2be0080: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+      0x6eacc2be0100: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+      0x6eacc2be0180: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+      0x6eacc2be0200: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+      0x6eacc2be0280: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+    Shadow byte legend (one shadow byte represents 8 application bytes):
+      Addressable:           00
+      Partially addressable: 01 02 03 04 05 06 07
+      Heap left redzone:       fa
+      Freed heap region:       fd
+      Stack left redzone:      f1
+      Stack mid redzone:       f2
+      Stack right redzone:     f3
+      Stack after return:      f5
+      Stack use after scope:   f8
+      Global redzone:          f9
+      Global init order:       f6
+      Poisoned by user:        f7
+      Container overflow:      fc
+      Array cookie:            ac
+      Intra object redzone:    bb
+      ASan internal:           fe
+      Left alloca redzone:     ca
+      Right alloca redzone:    cb
+    ==80781==ABORTING
+  ```
+  => 결론 : main.c:56에서 3바이트만 할당했는데, main.c:62의 memcpy가 '\0'까지 4바이트를 써서 영역 바로 뒤 1바이트를 넘어 썼다. malloc(len + 1)로 고친다.
+
+## 51-9. 종료 코드
+  - EXIT_SUCCESS = 0, EXIT_FAILURE = 1 (Linux), 확인: echo $?
+  - main도 C 라이브러리 시작 코드(_start → __libc_start_main)가 호출하는 함수
