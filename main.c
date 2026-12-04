@@ -27,8 +27,24 @@ int main(void)
     int source[NUM] = {1, 2, 3, 4, 5};
     int *copy = malloc(NUM * sizeof *copy);
 
+    // NULL 검사
+    // for (int i = 0; i < NUM; i++)
+    // {
+    //     // warning: comparison between pointer and integer
+    //     // copy[i] : int 인데 포인터(NULL)과 비교
+    //     if (copy[i] == NULL)
+    //     {
+    //         return 1;
+    //     }
+    // }
+    if (copy == NULL)
+    {
+        fprintf(stderr, "메모리 부족");
+        return EXIT_FAILURE;
+    }
+
     // 값 복사
-    // memcpy(source, copy, sizeof source); -- 인자 순서 반대!!
+    // memcpy(source, copy, sizeof source); - memcpy 인자 위치 바뀜
     memcpy(copy, source, sizeof source);
 
     // 출력 1
@@ -46,12 +62,23 @@ int main(void)
     printf("복사본:");
     output(copy, NUM);
 
+    // free
+    // for (int i = 0; i < NUM; i++)
+    // {
+    //     // error: passing argument 1 of ‘free’ makes pointer from integer without a cast[-Wint - conversion]
+    //     // free(source[i]);     // source는 malloc 할당 아님
+    //     // free(copy[i]);          // free는 주소를 받는데 값을 넘김
+    //     free(copy);
+    // }
+    free(copy);
+
     return 0;
 }
 
+// warning: comparison of integer expressions of different signedness: ‘int’ and ‘size_t’ {aka ‘long unsigned int’} [-Wsign-compare]
 void output(const int *arr, size_t n)
 {
-    for (int i = 0; i < n; i++)
+    for (size_t i = 0; i < n; i++)
     {
         printf("\t%d", arr[i]);
     }
