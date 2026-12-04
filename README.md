@@ -1167,3 +1167,56 @@ int main(void)
 ## 51-9. 종료 코드
   - EXIT_SUCCESS = 0, EXIT_FAILURE = 1 (Linux), 확인: echo $?
   - main도 C 라이브러리 시작 코드(_start → __libc_start_main)가 호출하는 함수
+
+## 52-1. 얕은 복사
+  ```c
+  int *copy = source;
+  copy[2] = 60;
+  ```
+  ```plain
+  source ──→ [1][2][60][4][5]
+  copy   ──↗  (같은 메모리)
+  ```
+
+## 52-2. 깊은 복사
+  1. 방법 1 . 같은 크기의 배열을 하나 더 만들어 복사
+  ```c
+  int copy[5];
+  memcpy(copy, source, sizeof source);
+
+  ```
+
+  2. 방법 2 . 힙에 할당해서 복사
+  ```c
+  int *copy = malloc(sizeof source);
+  if (copy == NULL) { // 실패처리
+   }
+  memcpy(copy, source, sizeof source);
+
+  free(copy);
+  ```
+
+## 52-3. malloc과 memcpy가 받는 것은 원소 개수가 아닌 바이트 수
+  ```c
+  memcpy(copy, source, 5);                  // 5바이트 → int 1개와 1바이트
+  memcpy(copy, source, 5 * sizeof(int));    // 20바이트
+  memcpy(copy, source, sizeof source);      // 20바이트, source가 진짜 배열일 때만
+  ```
+
+## 52-4. 할당 관용구
+  ```c
+  int *copy = malloc(n * sizeof *copy);     // int *copy = malloc(n * 4)
+  ```
+  - *copy 타입만 바꾸면 해당 타입에 맞게 자동으로 맞춰진다.
+  - sizeof는 컴파일할 때 숫자로 바뀌는 연산자
+    - => 실행 중 메모리 읽지 X
+    - 컴파일 시 int *copy 만 보고 원소 크기 만큼 할당
+
+## 52-5. 포인터를 담은 배열의 얕은 복사 경우
+  ```c
+  char *q[5];
+  memcpy(q, p, sizeof p);   /* 주소 5개만 복사 → 문자열은 공유됨 (얕은 복사) */
+  ```
+  - 한 쪽을 free  -> 다른 쪽은 해제된 메모리 가리킴
+  - 둘 다 free  -> double free
+  - 깊은 복사 : 문자열마다 malloc -> 내용까지 복사
